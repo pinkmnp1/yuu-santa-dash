@@ -945,6 +945,7 @@
   // === Config ===
   const TOTAL_CARDS = 30;
   const PENALTY_MS = 3000;
+  const MIN_MS = 5500; // これ未満（30枚を5.5秒以内）は参考記録扱い・サーバーも拒否（チート封殺 v5）
   const GAME_URL = window.location.origin + window.location.pathname;
   // スマホ専用（キーボード操作は不可）
   const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) && (navigator.maxTouchPoints > 0 || "ontouchstart" in window);
@@ -1228,6 +1229,36 @@
   let penaltyTotalMs = 0;
   let tapTimes = [];
   let cdTimers = [];
+  let currentToken = null;
+  let tokenPromise = null;
+
+  // ワンタイムトークンをスタート押下と同時に取得（カウントダウンと並行＝実質待ち時間ゼロ）
+  function fetchStartToken() {
+    currentToken = null;
+    if (!RANKING_API_URL) { tokenPromise = Promise.resolve(null); return tokenPromise; }
+    tokenPromise = fetch(RANKING_API_URL + "?action=start&t=" + Date.now())
+      .then(res => res.json())
+      .then(data => {
+        if (data && data.ok && data.token) {
+          currentToken = data.token;
+          return data.token;
+        }
+        return null;
+      })
+      .catch(() => null);
+    return tokenPromise;
+  }
+
+  async function waitForToken(maxWaitMs) {
+    if (!tokenPromise) return null;
+    const timeout = new Promise(resolve => setTimeout(() => resolve(currentToken), maxWaitMs));
+    try {
+      const t = await Promise.race([tokenPromise, timeout]);
+      return t || currentToken;
+    } catch {
+      return currentToken;
+    }
+  }
 
   function clearCd() {
     cdTimers.forEach(clearTimeout);
@@ -1237,6 +1268,8 @@
   function startGame() {
     if (!isMobile) return;
     ensureAudio();
+    // スタート押下の瞬間にワンタイムトークンを取得（3-2-1 カウントダウンと並行）
+    fetchStartToken();
     const nm = (playerNameInput.value || "").trim().slice(0, 20);
     if (nm) localStorage.setItem(LS_NAME, nm);
 
@@ -1367,7 +1400,8 @@
 
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-  // 全国ランキングへPOST（server busy / 一時的な通信エラー時は最大3回まで自動再送）
+  // 全国ランキングへPOST（server busy / 一時的な通信エラー時のみ最大3回まで自動再送。
+  // invalid or expired token / time too fast / time manipulation detected は再送しない）
   async function submitScoreWithRetry(rec, statusEl) {
     const MAX_ATTEMPTS = 3;
     let lastError = "通信エラー";
@@ -1395,6 +1429,13 @@
     return { ok: false, error: lastError };
   }
 
+  function friendlyRankError(err) {
+    if (err === "invalid or expired token") return "セッション期限切れです。もう一度スタートしてください。";
+    if (err === "time too fast" || err === "time manipulation detected") return "⚠️ 記録の下限（5.500秒）未満または不正な時間のため、登録できませんでした。";
+    if (err === "通信エラー") return "通信エラー";
+    return err || "通信エラー";
+  }
+
   async function finishGame(endPerf) {
     playing = false;
     cancelAnimationFrame(rafId);
@@ -1403,8 +1444,8 @@
     const ts = Date.now();
     const name = (playerNameInput.value || "").trim().slice(0, 20) || "名無しサンタ";
 
-    // Basic anti-bot sanity check（2本指の連打を誤検知しないよう、総クリアタイムのみで判定）
-    const suspect = rawMs < 2200;
+    // Basic anti-bot sanity check（v5: 下限5.500秒未満は参考記録扱い）
+    const suspect = rawMs < MIN_MS;
 
     const code = makeProofCode(name, totalMs, mistakes, ts);
     const rec = {
@@ -1431,7 +1472,7 @@
     const cheatEl = $("cheatNotice");
     if (suspect) {
       cheatEl.style.display = "block";
-      cheatEl.textContent = "⚠️ 異常に高速な入力が検知されたため、参考記録扱いになります。";
+      cheatEl.textContent = "⚠️ 記録の下限（5.500秒）未満のため、参考記録扱いになります。";
     } else {
       cheatEl.style.display = "none";
       saveLocalBest(rec);
@@ -1444,6 +1485,9 @@
     const statusEl = $("rankStatus");
     if (!suspect && RANKING_API_URL) {
       statusEl.textContent = "全国ランキングへ送信中…";
+      // トークン取得が未完了なら最大2秒だけ待つ
+      const token = await waitForToken(2000);
+      rec.token = token || currentToken || "";
       const data = await submitScoreWithRetry(rec, statusEl);
       if (data && data.ok) {
         if (Array.isArray(data.ranking)) {
@@ -1464,7 +1508,7 @@
           statusEl.textContent = "ランキング登録完了！";
         }
       } else {
-        statusEl.textContent = "ランキング登録できませんでした（" + ((data && data.error) || "通信エラー") + "）。自己ベストと証明コードは保存済みです。";
+        statusEl.textContent = "ランキング登録できませんでした（" + friendlyRankError((data && data.error) || "通信エラー") + "）。自己ベストと証明コードは保存済みです。";
       }
     } else if (!suspect) {
       statusEl.textContent = "自己ベストに保存しました！結果画像 or 証明コード付きでXにポストしよう🎄";
