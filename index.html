@@ -805,7 +805,7 @@
         </div>
         <div class="rule-row">
           <span class="pill gold">0.001秒判定</span>
-          <span>お手つき <strong>+1.000秒</strong>／同タイムはミス少→先着順で100%一意</span>
+          <span>お手つき <strong>+3.000秒</strong>／同タイムはミス少→先着順で100%一意</span>
         </div>
       </div>
 
@@ -923,7 +923,7 @@
 (() => {
   // === Config ===
   const TOTAL_CARDS = 30;
-  const PENALTY_MS = 1000;
+  const PENALTY_MS = 3000;
   const GAME_URL = window.location.origin + window.location.pathname;
   // 全国ランキングAPI（GAS Webアプリ / ゆうサンタの爆速仕分け_全国ランキングAPI）
   const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbww1ktZVIe7oztzyc4pdoc0QtKyzcaenyHC-5AnAJCti6RdXebzw28nN7u66MNkA5M4/exec";
@@ -1328,7 +1328,7 @@
       penaltyTotalMs += PENALTY_MS;
       playNg();
       flashError();
-      spawnFx("+1.000秒!", false);
+      spawnFx("+3.000秒!", false);
       $("mistakeComboVal").textContent = `${mistakes} / ${combo}`;
     }
   }
@@ -1362,7 +1362,7 @@
     $("resultTime").innerHTML = `${fmtSec(totalMs)}<span>秒</span>`;
     $("resultBadge").textContent = rec.badge;
     $("statRaw").textContent = `${fmtSec(rawMs)}s`;
-    $("statMiss").textContent = `${mistakes}回 (+${mistakes}s)`;
+    $("statMiss").textContent = `${mistakes}回 (+${mistakes * 3}s)`;
     $("statCombo").textContent = `${maxCombo}`;
     $("proofCodeLine").textContent = `証明コード: ${code} ｜ ${new Date(ts).toLocaleTimeString("ja-JP", { hour12: false })}`;
 
