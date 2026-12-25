@@ -751,6 +751,26 @@
     line-height: 1.4;
     margin-top: 8px;
   }
+  .mobile-only-banner {
+    display: none;
+    width: 100%;
+    margin: 0 0 8px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(230, 57, 70, 0.22);
+    border: 1px solid rgba(245, 197, 66, 0.75);
+    color: #ffe27a;
+    font-size: 13px;
+    font-weight: 900;
+    text-align: center;
+    line-height: 1.5;
+    flex-shrink: 0;
+  }
+  .btn:disabled, .btn.is-disabled {
+    filter: grayscale(0.7) brightness(0.7);
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
   .cheat-box {
     color: #fecaca;
     background: rgba(230, 57, 70, 0.18);
@@ -814,6 +834,7 @@
         <input id="playerName" class="name-input" type="text" maxlength="20" placeholder="例: @yuu_fan" autocomplete="off">
       </div>
 
+      <div id="mobileOnlyBanner" class="mobile-only-banner">📱 このゲームはスマホ専用です。スマホから開いて参加してね！</div>
       <button id="startBtn" class="btn btn-start">🎅 スタート！（30個勝負）</button>
       <div id="titleBest" class="best-strip"></div>
 
@@ -824,7 +845,7 @@
         </div>
         <div id="titleLbList" class="lb-list"></div>
       </div>
-      <p class="note-small">スワイプ操作・PC矢印キー（← / →）にも対応</p>
+      <p class="note-small">📱 スマホ専用（キーボード操作不可）／スワイプ操作にも対応</p>
     </div>
   </section>
 
@@ -925,6 +946,8 @@
   const TOTAL_CARDS = 30;
   const PENALTY_MS = 3000;
   const GAME_URL = window.location.origin + window.location.pathname;
+  // スマホ専用（キーボード操作は不可）
+  const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) && (navigator.maxTouchPoints > 0 || "ontouchstart" in window);
   // 全国ランキングAPI（GAS Webアプリ / ゆうサンタの爆速仕分け_全国ランキングAPI）
   const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbww1ktZVIe7oztzyc4pdoc0QtKyzcaenyHC-5AnAJCti6RdXebzw28nN7u66MNkA5M4/exec";
   const PRIZE_LABELS = ["10,000円", "5,000円", "3,000円"];
@@ -1013,6 +1036,14 @@
   });
 
   playerNameInput.value = localStorage.getItem(LS_NAME) || "";
+
+  // スマホ専用：スマホ以外ではバナーを出してスタート不可にする
+  if (!isMobile) {
+    const mobBanner = $("mobileOnlyBanner");
+    if (mobBanner) mobBanner.style.display = "block";
+    const sb = $("startBtn");
+    if (sb) { sb.disabled = true; sb.classList.add("is-disabled"); }
+  }
 
   function showScreen(el) {
     [titleScreen, playScreen, resultScreen].forEach(s => s.classList.remove("active"));
@@ -1204,6 +1235,7 @@
   }
 
   function startGame() {
+    if (!isMobile) return;
     ensureAudio();
     const nm = (playerNameInput.value || "").trim().slice(0, 20);
     if (nm) localStorage.setItem(LS_NAME, nm);
@@ -1333,6 +1365,36 @@
     }
   }
 
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+  // 全国ランキングへPOST（server busy / 一時的な通信エラー時は最大3回まで自動再送）
+  async function submitScoreWithRetry(rec, statusEl) {
+    const MAX_ATTEMPTS = 3;
+    let lastError = "通信エラー";
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      if (attempt > 1) {
+        statusEl.textContent = `混雑中…再送信中 (${attempt}/${MAX_ATTEMPTS})`;
+      }
+      try {
+        const res = await fetch(RANKING_API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(rec)
+        });
+        const data = await res.json();
+        if (data && data.ok) return data;
+        lastError = (data && data.error) || "通信エラー";
+        if (lastError !== "server busy") return { ok: false, error: lastError };
+      } catch (err) {
+        lastError = "通信エラー";
+      }
+      if (attempt < MAX_ATTEMPTS) {
+        await sleep(600 + Math.random() * 700);
+      }
+    }
+    return { ok: false, error: lastError };
+  }
+
   async function finishGame(endPerf) {
     playing = false;
     cancelAnimationFrame(rafId);
@@ -1382,19 +1444,14 @@
     const statusEl = $("rankStatus");
     if (!suspect && RANKING_API_URL) {
       statusEl.textContent = "全国ランキングへ送信中…";
-      try {
-        const res = await fetch(RANKING_API_URL, {
-          method: "POST",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify(rec)
-        });
-        const data = await res.json();
-        if (data && data.ok && Array.isArray(data.ranking)) {
+      const data = await submitScoreWithRetry(rec, statusEl);
+      if (data && data.ok) {
+        if (Array.isArray(data.ranking)) {
           globalCache = sortRecords(data.ranking);
           globalLoaded = true;
           globalFailed = false;
         }
-        if (data && data.ok && data.rank) {
+        if (data.rank) {
           lastResult.serverRank = data.rank;
           lastResult.serverTotal = data.total || globalCache.length;
           const prizeTxt = data.rank <= 3 ? " 🎉 賞金圏内！" : "";
@@ -1404,10 +1461,10 @@
             b.classList.toggle("active", b.dataset.lb === "global");
           });
         } else {
-          statusEl.textContent = "ランキング登録できませんでした（" + ((data && data.error) || "通信エラー") + "）。自己ベストと証明コードは保存済みです。";
+          statusEl.textContent = "ランキング登録完了！";
         }
-      } catch {
-        statusEl.textContent = "ランキング送信に失敗しました（自己ベストと証明コードは保存済み）。";
+      } else {
+        statusEl.textContent = "ランキング登録できませんでした（" + ((data && data.error) || "通信エラー") + "）。自己ベストと証明コードは保存済みです。";
       }
     } else if (!suspect) {
       statusEl.textContent = "自己ベストに保存しました！結果画像 or 証明コード付きでXにポストしよう🎄";
@@ -1448,21 +1505,7 @@
     }
   });
 
-  // Keyboard support
-  window.addEventListener("keydown", e => {
-    if (document.activeElement === playerNameInput) return;
-    if (playing) {
-      if (e.key === "ArrowLeft" || e.key.toLowerCase() === "a") {
-        e.preventDefault(); answer("left");
-      } else if (e.key === "ArrowRight" || e.key.toLowerCase() === "d") {
-        e.preventDefault(); answer("right");
-      }
-    } else if (e.key === "Enter" || e.key === " ") {
-      if (titleScreen.classList.contains("active") || resultScreen.classList.contains("active")) {
-        e.preventDefault(); startGame();
-      }
-    }
-  });
+  // Keyboard support は廃止（スマホ専用・キーボード操作不可）
 
   // === Share on X ===
   function buildShareText() {
