@@ -785,11 +785,11 @@
       <p class="subtitle">30個仕分けクリアまでのタイムを<br><strong>0.001秒単位</strong>で競うガチ勝負！同タイム被りなし！</p>
 
       <div class="prize-banner">
-        <div class="prize-title">🏆 本番全国ランキング（総額17,000円）</div>
+        <div class="prize-title">🏆 本番全国ランキング（総額18,000円）</div>
         <div class="prize-rows">
           <div class="prize-row p1"><span>🥇</span><span>1位：PayPay 10,000円</span></div>
           <div class="prize-row p2"><span>🥈</span><span>2位：PayPay 5,000円</span></div>
-          <div class="prize-row p3"><span>🥉</span><span>3位：PayPay 2,000円</span></div>
+          <div class="prize-row p3"><span>🥉</span><span>3位：PayPay 3,000円</span></div>
         </div>
         <div class="prize-note">全国TOP30に記録が載る！同タイムはミス少 → 先着順で100%確定</div>
       </div>
@@ -895,8 +895,8 @@
       </div>
 
       <div class="prize-compact">
-        <span class="prize-compact-head">🏆 本番全国ランキング（総額17,000円）</span>
-        <span class="prize-compact-list">🥇 1位：PayPay 10,000円 ／ 🥈 2位：PayPay 5,000円 ／ 🥉 3位：PayPay 2,000円</span>
+        <span class="prize-compact-head">🏆 本番全国ランキング（総額18,000円）</span>
+        <span class="prize-compact-list">🥇 1位：PayPay 10,000円 ／ 🥈 2位：PayPay 5,000円 ／ 🥉 3位：PayPay 3,000円</span>
       </div>
 
       <div class="action-grid">
@@ -927,7 +927,7 @@
   const GAME_URL = window.location.origin + window.location.pathname;
   // 全国ランキングAPI（GAS Webアプリ / ゆうサンタの爆速仕分け_全国ランキングAPI）
   const RANKING_API_URL = "https://script.google.com/macros/s/AKfycbww1ktZVIe7oztzyc4pdoc0QtKyzcaenyHC-5AnAJCti6RdXebzw28nN7u66MNkA5M4/exec";
-  const PRIZE_LABELS = ["10,000円", "5,000円", "2,000円"];
+  const PRIZE_LABELS = ["10,000円", "5,000円", "3,000円"];
 
   const GIFTS = [
     { emoji: "💸", label: "PayPayギフト" },
@@ -1476,7 +1476,7 @@
       lines.push(`🏆 全国ランキング ${lastResult.serverRank}位 / ${lastResult.serverTotal}人中`);
     }
     lines.push(`🔑 証明コード：${lastResult.code}`);
-    lines.push(`🎁 全国ランキング開催中 1位10,000円/2位5,000円/3位2,000円`);
+    lines.push(`🎁 全国ランキング開催中 1位10,000円/2位5,000円/3位3,000円`);
     lines.push(`俺のタイム超えてみろ👇 #ゆうサンタ`);
     lines.push(GAME_URL);
     return lines.join("\n");
@@ -1562,7 +1562,7 @@
 
       ctx.fillStyle = "#ffe27a";
       ctx.font = "900 30px sans-serif";
-      ctx.fillText("🎁 1位10,000円 / 2位5,000円 / 3位2,000円", 540, 1005);
+      ctx.fillText("🎁 1位10,000円 / 2位5,000円 / 3位3,000円", 540, 1005);
 
       const a = document.createElement("a");
       a.download = `yuu_santa_${fmtSec(lastResult.totalMs)}s.png`;
